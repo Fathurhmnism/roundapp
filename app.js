@@ -73,7 +73,7 @@ function renderHome() {
     $('#bal').textContent = 'Set up Penny';
     $('#spent').textContent = '—'; $('#spentsub').textContent = 'No Penny data on this device';
     $('#foryou').innerHTML = `<section class="card glass fy"><span class="t">No Penny data here yet</span><span class="sub">Open Penny to set it up, or restore your Penny backup there.</span><button class="btn" type="button" data-mod="penny" data-view="beranda">Open Penny</button></section>`;
-    renderKcal(); return;
+    renderKcal(); renderTasksCard(); return;
   }
   hidden = typeof own.hide === 'boolean' ? own.hide : !!S.hideWealth;
   const c = calc(S);
@@ -89,6 +89,7 @@ function renderHome() {
   } else { bar.style.width = '0'; $('#spentsub').textContent = 'No budget set in Penny'; }
   renderKcal();
   renderForYou(c.inbox);
+  renderTasksCard();
 }
 
 
@@ -121,7 +122,7 @@ function chooser() {
   openSheet('Add', `<div class="choose">
     <button type="button" data-act="expense"><span class="ic" style="background:rgba(201,169,110,.2)">${ICON.wallet}</span><span><b>Money</b><small>Expense, income or transfer · Penny</small></span></button>
     <button type="button" data-act="meal"><span class="ic" style="background:rgba(232,54,30,.2)">${ICON.plate}</span><span><b>Meal</b><small>Dish & calories · Shell</small></span></button>
-    <button type="button" data-soon="Adding a task"><span class="ic" style="background:rgba(79,140,255,.2)">${ICON.check}</span><span><b>Task</b><small>To-do, reminder & repeat · Tasks · coming soon</small></span></button>
+    <button type="button" data-mod="tasks" data-view="new?from=roundapp"><span class="ic" style="background:rgba(79,140,255,.2)">${ICON.check}</span><span><b>Task</b><small>To-do, reminder, repeat & subtasks · Tasks</small></span></button>
   </div>`);
 }
 function expenseForm(pre) {
@@ -233,8 +234,48 @@ function renderForYou() {
 function renderBadges() {
   const n = counts(), tot = n.money + n.food;
   const dk = $('.dk-inbox'); dk.dataset.n = tot > 99 ? '99+' : tot || ''; dk.setAttribute('aria-label', tot ? `Inbox, ${tot} waiting` : 'Inbox');
-  const b = $('#bell'); b.classList.toggle('dot', n.food > 0);
+  const b = $('#bell'); b.classList.toggle('dot', n.food > 0 || dueTasks().length > 0);
   const S = readPenny(); $('#avatar').textContent = ((S && S.name) || 'F').trim().charAt(0).toUpperCase();
+}
+
+/* ---------- Tasks (tasks.v1) — dibaca & dicentang dari lobi; detail di modul Tasks ---------- */
+const TASKS_KEY = 'tasks.v1';
+function readTasks() { let d; try { d = JSON.parse(localStorage.getItem(TASKS_KEY)) || {}; } catch (e) { d = {}; } d.tasks = d.tasks || []; d.lists = d.lists && d.lists.length ? d.lists : [{ id: 'inbox', name: 'Inbox', color: '#9DB9FF' }]; return d; }
+const tSort = l => l.slice().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '99').localeCompare(b.time || '99') || (b.priority || 0) - (a.priority || 0));
+function dueTasks() { const t = dstr(new Date()), d = readTasks(); return tSort(d.tasks.filter(x => !x.done && x.date && x.date <= t)); }
+function nextRepeat(date, rule) {
+  const add = (s, n) => { const x = new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); x.setDate(x.getDate() + n); return dstr(x); };
+  if (rule === 'daily') return add(date, 1); if (rule === 'weekly') return add(date, 7);
+  if (rule === 'weekdays') { let n = add(date, 1); while ([0, 6].includes(new Date(+n.slice(0, 4), +n.slice(5, 7) - 1, +n.slice(8, 10)).getDay())) n = add(n, 1); return n; }
+  if (rule === 'monthly') { const x = new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)), day = x.getDate(), m = new Date(x.getFullYear(), x.getMonth() + 1, 1), last = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); m.setDate(Math.min(day, last)); return dstr(m); }
+  return date;
+}
+function taskAlert(t) { if (t.remind == null || !t.date) return null; const [h, m] = (t.time || '09:00').split(':').map(Number), x = new Date(+t.date.slice(0, 4), +t.date.slice(5, 7) - 1, +t.date.slice(8, 10), h, m); return new Date(x.getTime() - t.remind * 60000); }
+function completeTask(id) {
+  let d = readTasks(), t = d.tasks.find(x => x.id === id), msg = 'Done.', resend = null; if (!t) return;
+  const today = dstr(new Date());
+  if (t.repeat && t.repeat !== 'none') {
+    d.tasks.push(Object.assign(JSON.parse(JSON.stringify(t)), { id: uid(), done: true, doneAt: Date.now(), repeatOf: t.id, repeat: 'none', remind: null }));
+    let n = nextRepeat(t.date || today, t.repeat); while (n < today) n = nextRepeat(n, t.repeat);
+    t.date = n; t.subs = (t.subs || []).map(s => Object.assign({}, s, { done: false })); msg = `Done. Next one ${n === nextRepeat(today, 'daily') ? 'tomorrow' : 'on ' + n}.`;
+    if (t.remind != null && d.reminders) resend = JSON.parse(JSON.stringify(t));
+  } else { t.done = true; t.doneAt = Date.now(); }
+  try { localStorage.setItem(TASKS_KEY, JSON.stringify(d)); } catch (e) { toast('Could not save.'); return; }
+  render(); toast(msg);
+  if (resend && taskAlert(resend) > new Date()) { const at = taskAlert(resend), list = (d.lists.find(l => l.id === resend.listId) || d.lists[0]).name;
+    const txt = JSON.stringify({ title: resend.title, alert: `${dstr(at)} ${pad(at.getHours())}:${pad(at.getMinutes())}`, notes: list });
+    setTimeout(() => { location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('roundapp reminder')}&input=text&text=${encodeURIComponent(txt)}`; }, 600); }
+}
+function taskLine(t, d) {
+  const late = t.date < dstr(new Date()), l = d.lists.find(x => x.id === t.listId) || d.lists[0], ns = (t.subs || []).length;
+  const meta = [late ? 'Overdue' : t.time ? t.time : 'Today', l.name, ns ? `${(t.subs || []).filter(s => s.done).length}/${ns}` : ''].filter(Boolean).join(' · ');
+  return `<div class="tk"><button type="button" class="tck p${t.priority || 0}" role="checkbox" aria-checked="false" aria-label="Complete: ${esc(t.title)}" data-act="tk-done" data-id="${t.id}"></button><button type="button" class="tkb" data-mod="tasks" data-view="edit/${t.id}"><b>${esc(t.title)}</b><small class="${late ? 'late' : ''}">${esc(meta)}</small></button></div>`;
+}
+function renderTasksCard() {
+  const d = readTasks(), due = dueTasks(), el = $('#todaytasks');
+  if (!el) return;
+  if (!due.length) { el.innerHTML = `<section class="card glass row"><div><span class="t">Today's tasks</span><span class="sub">Nothing due today</span></div><button type="button" class="pill" data-mod="tasks" data-view="new?from=roundapp">+ Task</button></section>`; return; }
+  el.innerHTML = `<section class="card glass tasks"><div class="tk-h"><span class="t">Today's tasks</span><button type="button" class="pill" data-mod="tasks" data-view="today">See all ${due.length}</button></div>${due.slice(0, 4).map(t => taskLine(t, d)).join('')}</section>`;
 }
 
 /* ---------- halaman roundapp ---------- */
@@ -278,13 +319,20 @@ function moneyRow(t, S) {
 function mealRow(m) {
   return `<button type="button" class="it" data-act="meal-edit" data-id="${m.id}"><span class="av meal">${ICON.plate}</span><span class="m"><b>${esc(m.name)}</b><small>${esc([slotName(m.slot), m.portion && m.portion !== 1 ? '×' + m.portion : '', String(m.time || '').replace('.', ':')].filter(Boolean).join(' · '))}</small></span><span class="v num">${kc(m.kcal)}</span></button>`;
 }
+const taskDoneRow = (t, dt) => `<button type="button" class="it" data-mod="tasks" data-view="done"><span class="av task">${ICON.check}</span><span class="m"><b>${esc(t.title)}</b><small>Completed · ${pad(dt.getHours())}:${pad(dt.getMinutes())}</small></span><span class="v"></span></button>`;
+const taskOpenRow = t => `<button type="button" class="it" data-mod="tasks" data-view="edit/${t.id}"><span class="av task">${ICON.check}</span><span class="m"><b>${esc(t.title)}</b><small>Task${t.date ? ' · due ' + dayLabel(t.date) : ''}</small></span><span class="v"></span></button>`;
 function feed(kind, q) {
   const S = readPenny(), sh = readShell(), out = [];
-  if (S && kind !== 'meals') for (const t of S.transactions) {
+  if (S && kind !== 'meals' && kind !== 'tasks') for (const t of S.transactions) {
     if (q) { const c = (S.categories || []).find(x => x.id === t.categoryId), a = S.accounts.find(x => x.id === t.accountId); if (!norm([t.merchant, t.note, c && c.name, a && a.name].join(' ')).includes(q)) continue; }
     out.push({ k: 'm', date: t.date, time: String(t.time || ''), html: moneyRow(t, S), spent: t.type === 'expense' && !t.debt ? t.amount : 0 });
   }
-  if (kind !== 'money') for (const m of sh.meals) {
+  if (kind === 'all' || kind === 'tasks') for (const t of readTasks().tasks) {
+    if (!t.done || !t.doneAt) continue; if (q && !norm(t.title + ' ' + (t.note || '')).includes(q)) continue;
+    const dt = new Date(t.doneAt); out.push({ k: 't', date: dstr(dt), time: pad(dt.getHours()) + '.' + pad(dt.getMinutes()), html: taskDoneRow(t, dt) });
+  }
+  if (q && kind === 'all') for (const t of readTasks().tasks) { if (t.done || !norm(t.title + ' ' + (t.note || '')).includes(q)) continue; out.push({ k: 't', date: t.date || dstr(new Date()), time: (t.time || '').replace(':', '.'), html: taskOpenRow(t) }); }
+  if (kind !== 'money' && kind !== 'tasks') for (const m of sh.meals) {
     if (q && !norm(m.name).includes(q)) continue;
     out.push({ k: 'f', date: m.date, time: String(m.time || ''), html: mealRow(m), kcal: m.kcal || 0 });
   }
@@ -299,11 +347,11 @@ function groupHtml(items) {
 }
 let hFilter = 'all', hDays = 30;
 function renderHistory() {
-  const items = feed(hFilter === 'money' ? 'money' : hFilter === 'meals' ? 'meals' : 'all');
+  const items = feed(hFilter);
   const since = dstr(new Date(Date.now() - hDays * 864e5)), shown = items.filter(x => x.date >= since);
-  let h = pageHead('History', 'Money and meals, together');
-  h += `<div class="fchips" role="group" aria-label="Filter">${[['all', 'All'], ['money', 'Money'], ['meals', 'Meals']].map(([v, l]) => `<button type="button" data-act="hfilter" data-v="${v}" aria-pressed="${hFilter === v}">${l}</button>`).join('')}</div>`;
-  h += shown.length ? groupHtml(shown) : `<section class="card glass row"><div><span class="t">Nothing here yet</span><span class="sub">${hFilter === 'meals' ? 'Log a meal with the + button' : 'Log something with the + button'}</span></div></section>`;
+  let h = pageHead('History', 'Money, meals and tasks, together');
+  h += `<div class="fchips" role="group" aria-label="Filter">${[['all', 'All'], ['money', 'Money'], ['meals', 'Meals'], ['tasks', 'Tasks']].map(([v, l]) => `<button type="button" data-act="hfilter" data-v="${v}" aria-pressed="${hFilter === v}">${l}</button>`).join('')}</div>`;
+  h += shown.length ? groupHtml(shown) : `<section class="card glass row"><div><span class="t">Nothing here yet</span><span class="sub">${hFilter === 'meals' ? 'Log a meal with the + button' : hFilter === 'tasks' ? 'Completed tasks show up here' : 'Log something with the + button'}</span></div></section>`;
   if (items.length > shown.length) h += `<button type="button" class="more" data-act="hmore">Show earlier</button>`;
   $('#pg-history').innerHTML = h;
 }
@@ -428,7 +476,7 @@ function mealClick(el) {
 
 /* ---------- Search ---------- */
 function openSearch() {
-  openSheet('Search', `<label class="fld" for="q">Search money and meals<input id="q" type="search" autocomplete="off" placeholder="Merchant, category, account or dish"></label><div id="qres" class="qres"></div>`);
+  openSheet('Search', `<label class="fld" for="q">Search money, meals and tasks<input id="q" type="search" autocomplete="off" placeholder="Merchant, dish, task…"></label><div id="qres" class="qres"></div>`);
   const q = $('#q'), res = $('#qres');
   const run = () => { const qq = norm(q.value); if (!qq) { res.innerHTML = '<p class="hint">Type to search everything in roundapp.</p>'; return; }
     const items = feed('all', qq).slice(0, 40); res.innerHTML = items.length ? groupHtml(items) : '<p class="hint">No results.</p>'; };
@@ -437,8 +485,9 @@ function openSearch() {
 
 /* ---------- Notifications ---------- */
 function openBell() {
-  const sh = readShell();
+  const sh = readShell(), td = readTasks(), now = dstr(new Date());
   let h = '';
+  for (const t of dueTasks()) { const late = t.date < now; h += `<button type="button" class="nt" data-mod="tasks" data-view="edit/${t.id}"><span class="av task">${ICON.check}</span><span class="m"><b>${late ? 'Overdue' : 'Due today'}: ${esc(t.title)}</b><small>${late ? 'Was due ' + dayLabel(t.date) : t.time ? 'At ' + esc(t.time) : 'Today'} · ${esc((td.lists.find(l => l.id === t.listId) || td.lists[0]).name)}</small></span></button>`; }
   for (const f of sh.pending) h += `<button type="button" class="nt" data-act="fp-fill" data-id="${f.id}"><span class="av meal">${ICON.plate}</span><span class="m"><b>Add what you ate at ${esc(f.merchant || 'your food stop')}</b><small>${dayLabel(f.date)} · ${rp(f.amount)} · waiting for calories</small></span></button>`;
   openSheet('Notifications', h || `<p class="hint">You're all caught up.</p>`);
 }
@@ -446,7 +495,7 @@ function openBell() {
 /* ---------- Profile ---------- */
 function renderProfile() {
   const S = readPenny(), sh = readShell(), name = (S && S.name) || 'Fathur';
-  let h = `<header class="prof"><span class="avatar av-lg">${esc(name.charAt(0).toUpperCase())}</span><div><h1>${esc(name)}</h1><span class="sub">roundapp · Penny · Shell</span></div></header>`;
+  let h = `<header class="prof"><span class="avatar av-lg">${esc(name.charAt(0).toUpperCase())}</span><div><h1>${esc(name)}</h1><span class="sub">roundapp · Penny · Shell · Tasks</span></div></header>`;
   h += `<div class="day"><span>Daily targets</span></div><section class="card glass pf">
     <label class="pf-row" for="p-kcal"><span><b>Calories</b><small>Your daily calorie target</small></span><span class="kin sm"><input id="p-kcal" inputmode="numeric" value="${sh.target ? nf.format(sh.target) : ''}" placeholder="0"><span>kcal</span></span></label>
     <button type="button" class="pf-row" data-mod="penny" data-view="budget"><span><b>Monthly budget</b><small>Set in Penny</small></span><span class="v num">${S && S.budget ? rp(S.budget) : 'Not set'}</span></button></section>`;
@@ -456,14 +505,15 @@ function renderProfile() {
     <p class="pf-note">Your data lives only on this phone. Save a backup now and then (Files → On My iPhone) so nothing is lost.</p>
     <div class="pf-btns"><button type="button" class="pill pri" data-act="p-backup">Save backup</button><button type="button" class="pill" data-act="p-restore">Restore</button></div></section>`;
   h += `<div class="day"><span>Modules</span></div><section class="card glass pf">
-    <button type="button" class="pf-row" data-mod="penny" data-view="lainnya"><span><b>Penny settings</b><small>Accounts, categories, Shortcuts</small></span><span class="chev">›</span></button></section>
-    <p class="ver">roundapp 0.3.0</p>`;
+    <button type="button" class="pf-row" data-mod="penny" data-view="lainnya"><span><b>Penny settings</b><small>Accounts, categories, Shortcuts</small></span><span class="chev">›</span></button>
+    <button type="button" class="pf-row" data-mod="tasks" data-view="setup"><span><b>iPhone reminders</b><small>Alerts for Tasks via a Shortcut</small></span><span class="chev">›</span></button></section>
+    <p class="ver">roundapp 0.4.0</p>`;
   $('#pg-profile').innerHTML = h;
   const k = $('#p-kcal');
   k.addEventListener('input', () => { const v = parseAmt(k.value); k.value = v ? nf.format(v) : ''; });
   k.addEventListener('change', () => { const v = parseAmt(k.value); writeShell(d => { d.target = v || 0; }); toast(v ? `Daily target set to ${kc(v)}.` : 'Daily target cleared.'); });
 }
-const BACKUP_KEYS = [PENNY_KEY, SHELL_KEY, OWN_KEY];
+const BACKUP_KEYS = [PENNY_KEY, SHELL_KEY, TASKS_KEY, OWN_KEY];
 function backup() {
   const data = {}; for (const k of BACKUP_KEYS) { try { const v = localStorage.getItem(k); if (v) data[k] = JSON.parse(v); } catch (e) { /* abaikan */ } }
   const blob = new Blob([JSON.stringify({ app: 'roundapp', v: 1, exportedAt: new Date().toISOString(), data }, null, 1)], { type: 'application/json' });
@@ -482,7 +532,7 @@ $('#restoreFile').addEventListener('change', e => {
   r.onload = () => {
     let d; try { d = JSON.parse(r.result); } catch (x) { toast('This file is not a backup.'); return; }
     let writes = null, what = '';
-    if (d && d.app === 'roundapp' && d.data) { writes = d.data; what = 'all roundapp data (Penny, Shell and settings)'; }
+    if (d && d.app === 'roundapp' && d.data) { writes = d.data; what = 'all roundapp data (Penny, Shell, Tasks and settings)'; }
     else if (d && Array.isArray(d.transactions) && Array.isArray(d.accounts)) { delete d.exportedAt; delete d.app; d.setupDone = true; writes = { [PENNY_KEY]: d }; what = `your Penny data (${d.transactions.length} transactions)`; }
     if (!writes) { toast('This file is not a roundapp or Penny backup.'); return; }
     confirmSheet(`Restore ${what}? What is on this phone now will be replaced.`, 'Restore', () => {
@@ -499,7 +549,8 @@ $('#restoreFile').addEventListener('change', e => {
    Alamat roundapp mencatat modul yang terbuka (#penny/budget) supaya muat ulang tetap di tempat. */
 const MODS = {
   penny: { src: '../arus/', title: 'Penny', home: 'beranda', color: '#E2C68E', sub: 'Money · in roundapp', bg: '#0C0D10' },
-  shell: { src: 'shell/', title: 'Shell', home: 'home', color: '#E9727C', sub: 'Meals · in roundapp', bg: '#0C0D10' }
+  shell: { src: 'shell/', title: 'Shell', home: 'home', color: '#E9727C', sub: 'Meals · in roundapp', bg: '#0C0D10' },
+  tasks: { src: 'tasks/', title: 'Tasks', home: 'today', color: '#9DB9FF', sub: 'Tasks · in roundapp', bg: '#0C0D10' }
 };
 const modEl = $('#mod'), frame = $('#modFrame');
 let curMod = null, closeT = null;
@@ -515,7 +566,7 @@ function openMod(name, view, rawHash) {
     frame.onload = () => setTimeout(() => modEl.classList.add('ready'), Math.max(0, 450 - (Date.now() - t0)));
     frame.src = m.src + '#' + target;
   } else {
-    try { if (frame.contentWindow.location.hash !== '#' + target) frame.contentWindow.location.hash = target; } catch (e) { frame.src = m.src + '#' + target; }
+    try { const w = frame.contentWindow; if (w.location.hash !== '#' + target) w.location.hash = target; else w.dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { frame.src = m.src + '#' + target; }
   }
   curMod = name;
   history.replaceState(null, '', location.pathname + location.search + '#' + name + (view ? '/' + view : ''));
@@ -577,6 +628,7 @@ document.addEventListener('click', e => {
   else if (act === 'fp-skip') { writeShell(d => { d.pending = d.pending.filter(x => x.id !== id); }); render(); toast('Removed from meals to fill in.'); }
   else if (act === 'p-hide') { own.hide = !hidden; saveOwn(own); render(); }
   else if (act === 'p-backup') backup();
+  else if (act === 'tk-done') { a.setAttribute('aria-checked', 'true'); setTimeout(() => completeTask(id), 250); }
   else if (act === 'p-restore') $('#restoreFile').click();
   else if (act === 'add') chooser();
   else if (act === 'expense') expenseForm();
@@ -584,13 +636,13 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sheet').classList.contains('on')) closeSheet(); else closeMod(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !curMod) render(); });
-window.addEventListener('storage', e => { if (!curMod && (e.key === PENNY_KEY || e.key === null)) render(); });
+window.addEventListener('storage', e => { if (!curMod) render(); });
 window.addEventListener('pageshow', render);
 
 /* ---------- splash: sekali per sesi ---------- */
 const splash = $('#splash');
 let seen = false; try { seen = sessionStorage.getItem('roundapp.splash') === '1'; sessionStorage.setItem('roundapp.splash', '1'); } catch (e) { /* abaikan */ }
-if (seen || /^#(penny|shell|inbox=|history|profile|inbox)/.test(location.hash)) splash.remove();
+if (seen || /^#(penny|shell|tasks|inbox=|history|profile|inbox)/.test(location.hash)) splash.remove();
 else setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 500); }, 1200);
 
 const startHash = location.hash;
