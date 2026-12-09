@@ -201,3 +201,19 @@ body.mod-done .accwrap{visibility:hidden}
 .for span{color:var(--muted)}
 .save.ghost{background:rgba(255,255,255,.08);color:#fff;margin-top:10px}
 .save.danger{color:#FFB4A8}
+
+/* tugas di lobi */
+.tasks{padding:16px 18px;display:flex;flex-direction:column;gap:2px}
+.tk-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.tk-h .t{font-size:15px;font-weight:600}
+.tk{display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;align-items:center;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
+.tck{width:24px;height:24px;border-radius:12px;border:2px solid rgba(255,255,255,.5);transition:background .2s}
+.tck.p1{border-color:#9DB9FF}.tck.p2{border-color:#E2C68E}.tck.p3{border-color:#FF8A7A}
+.tck[aria-checked="true"]{background:#4F8CFF;border-color:#4F8CFF}
+.tkb{text-align:left;min-width:0}
+.tkb b{display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tkb small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+.tkb small.late{color:#FFB4A8}
+.av.task{background:rgba(79,140,255,.2)}
+.av.task svg{width:20px;height:20px}
+.fchips{flex-wrap:wrap}
