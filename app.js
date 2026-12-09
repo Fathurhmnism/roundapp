@@ -1,6 +1,9 @@
 /* roundapp — lobi super app pribadi Fathur.
    Tahap 1: hanya MEMBACA data Penny (localStorage 'arus.v2', alamat dasar sama: fathurhmnism.github.io).
-   roundapp tidak pernah menulis ke data Penny. Pengaturan roundapp sendiri disimpan di 'roundapp.v1'. */
+   Sejak Penny 2.4.0, roundapp boleh MENAMBAH transaksi ke data Penny (form Log). Penulisan selalu:
+   baca ulang data terbaru -> tambah satu transaksi -> simpan, supaya tidak menimpa perubahan lain.
+   Penny 2.4.0 membaca ulang data saat dibuka lagi dan menggabungkan tambahan dari luar sebelum menyimpan.
+   Pengaturan roundapp sendiri disimpan di 'roundapp.v1'; antrean makanan untuk Shell di 'shell.v1'. */
 (function () {
 'use strict';
 const PENNY_KEY = 'arus.v2';
@@ -13,7 +16,13 @@ const pad = n => String(n).padStart(2, '0');
 const dstr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const rp = n => (n < 0 ? '−' : '') + 'Rp' + nf.format(Math.round(Math.abs(n)));
 
-/* ---------- data (read-only) ---------- */
+const ICON = {
+  wallet: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E2C68E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/></svg>',
+  plate: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF9B8A" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/></svg>',
+  check: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9DB9FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5 11-11"/></svg>'
+};
+
+/* ---------- data ---------- */
 function readPenny() {
   try { const r = localStorage.getItem(PENNY_KEY); if (!r) return null; const d = JSON.parse(r); return d && d.accounts && d.transactions ? d : null; }
   catch (e) { return null; }
@@ -83,14 +92,119 @@ function render() {
     : `<section class="card glass row"><div><span class="t">You're all caught up</span><span class="sub">Nothing waiting in Penny's inbox</span></div><span class="tag">Penny</span></section>`;
 }
 
+
+/* ---------- form Log (uang) — meniru form "New transaction" Penny 2.4.0 ---------- */
+const SHELL_KEY = 'shell.v1';
+const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const parseAmt = x => { const n = parseInt(String(x).replace(/\D/g, ''), 10); return isNaN(n) ? 0 : n; };
+const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const tstr = d => pad(d.getHours()) + '.' + pad(d.getMinutes());
+let F = null, P = null; // F = isi form, P = salinan data Penny untuk pilihan akun & kategori
+const liveAccs = () => P.accounts.filter(a => a.kind !== 'tunai');
+const catOf = id => P.categories.find(c => c.id === id);
+function suggestCats(merchant, kind) {
+  const list = P.categories.filter(c => c.kind === kind), out = [], m = norm(merchant), mm = P.merchantMap || {};
+  if (m && mm[m] && catOf(mm[m]) && catOf(mm[m]).kind === kind) out.push(mm[m]);
+  for (const c of list) for (const kw of (c.kw || [])) { const w = norm(kw); if (w && (' ' + m + ' ').includes(' ' + w)) { if (!out.includes(c.id)) out.push(c.id); break; } }
+  const freq = {}; for (const tx of P.transactions.slice(-200)) if (tx.categoryId && catOf(tx.categoryId) && catOf(tx.categoryId).kind === kind) freq[tx.categoryId] = (freq[tx.categoryId] || 0) + 1;
+  Object.keys(freq).sort((a, b) => freq[b] - freq[a]).forEach(id => { if (!out.includes(id)) out.push(id); });
+  list.forEach(c => { if (!out.includes(c.id)) out.push(c.id); });
+  return out;
+}
+function openSheet(title, html) {
+  const sh = $('#sheet');
+  sh.innerHTML = `<div class="hd"><h3 id="sheetTitle">${esc(title)}</h3><button class="pill" type="button" data-act="close">Close</button></div>` + html;
+  sh.classList.add('on'); $('#backdrop').classList.add('on'); sh.scrollTop = 0;
+}
+function closeSheet() { $('#sheet').classList.remove('on'); $('#backdrop').classList.remove('on'); F = null; }
+function chooser() {
+  openSheet('Add', `<div class="choose">
+    <button type="button" data-act="expense"><span class="ic" style="background:rgba(201,169,110,.2)">${ICON.wallet}</span><span><b>Money</b><small>Expense, income or transfer · Penny</small></span></button>
+    <button type="button" data-soon="Logging a meal"><span class="ic" style="background:rgba(232,54,30,.2)">${ICON.plate}</span><span><b>Meal</b><small>Dish & calories · Shell · coming next</small></span></button>
+    <button type="button" data-soon="Adding a task"><span class="ic" style="background:rgba(79,140,255,.2)">${ICON.check}</span><span><b>Task</b><small>To-do, reminder & repeat · Tasks · coming soon</small></span></button>
+  </div>`);
+}
+function expenseForm() {
+  P = readPenny();
+  if (!P) { closeSheet(); toast('Open Penny once on this phone first.'); return; }
+  const n = new Date(), last = P.accounts.find(a => a.id === P.lastAccount && a.kind !== 'tunai');
+  F = { type: 'expense', amount: 0, date: dstr(n), time: tstr(n), accountId: (last || liveAccs()[0] || {}).id, toId: null, categoryId: null, merchant: '', note: '', food: false };
+  renderForm(true);
+}
+function readForm() {
+  const g = id => { const e = document.getElementById(id); return e ? e.value : undefined; };
+  if (g('f-amt') !== undefined) F.amount = parseAmt(g('f-amt'));
+  if (g('f-date')) F.date = g('f-date'); if (g('f-time')) F.time = g('f-time').replace(':', '.');
+  if (g('f-merchant') !== undefined) F.merchant = g('f-merchant').trim(); if (g('f-note') !== undefined) F.note = g('f-note').trim();
+}
+function renderForm(focus) {
+  const ty = F.type, accs = liveAccs().filter(a => ty === 'transfer' || a.kind !== 'investasi');
+  let h = `<div class="seg" role="group" aria-label="Type">${[['expense', 'Expense'], ['income', 'Income'], ['transfer', 'Transfer']].map(([v, l]) => `<button type="button" data-act="f-type" data-v="${v}" aria-pressed="${ty === v}">${l}</button>`).join('')}</div>
+    <div class="amtin"><span>Rp</span><input id="f-amt" inputmode="numeric" placeholder="0" autocomplete="off" aria-label="Amount" value="${F.amount ? nf.format(F.amount) : ''}"></div>
+    <div class="flab">${ty === 'income' ? 'To' : 'From'}</div><div class="chips">${accs.map(a => `<button type="button" data-act="f-acc" data-v="${a.id}" aria-pressed="${F.accountId === a.id}">${esc(a.name)}</button>`).join('')}</div>`;
+  if (ty === 'transfer') h += `<div class="flab">To</div><div class="chips">${liveAccs().filter(a => a.id !== F.accountId).map(a => `<button type="button" data-act="f-to" data-v="${a.id}" aria-pressed="${F.toId === a.id}">${esc(a.name)}</button>`).join('')}</div>`;
+  else {
+    if (F.categoryId && (!catOf(F.categoryId) || catOf(F.categoryId).kind !== ty)) F.categoryId = null;
+    h += `<div class="flab">Category</div><div class="chips">${suggestCats(F.merchant, ty).map(id => `<button type="button" data-act="f-cat" data-v="${id}" aria-pressed="${F.categoryId === id}">${esc(catOf(id).name)}</button>`).join('')}</div>
+      <label class="fld" for="f-merchant">${ty === 'income' ? 'From' : 'Merchant / place'} (optional)<input id="f-merchant" maxlength="40" value="${esc(F.merchant)}" placeholder="${ty === 'income' ? 'e.g. Office' : 'e.g. Kopi Kenangan'}"></label>`;
+  }
+  h += `<div class="row2"><label class="fld" for="f-date">Date<input type="date" id="f-date" value="${esc(F.date)}" max="${dstr(new Date())}"></label><label class="fld" for="f-time">Time<input type="time" id="f-time" value="${esc(F.time.replace('.', ':'))}"></label></div>
+    <label class="fld" for="f-note">Note (optional)<input id="f-note" maxlength="80" value="${esc(F.note)}"></label>`;
+  if (ty === 'expense') h += `<div class="toggle"><span><b>This is food</b><small>Waits in Shell so you can add what you ate</small></span><button type="button" class="sw" role="switch" aria-checked="${F.food}" aria-label="This is food" data-act="f-food"></button></div>`;
+  h += `<p class="ferr" id="f-err" role="alert"></p><button type="button" class="save" data-act="f-save">Save</button>`;
+  openSheet('New transaction', h);
+  const a = $('#f-amt'); a.addEventListener('input', () => { const v = parseAmt(a.value); a.value = v ? nf.format(v) : ''; });
+  const m = $('#f-merchant'); if (m) m.addEventListener('change', () => { readForm(); if (!F.categoryId && (P.merchantMap || {})[norm(F.merchant)]) { F.categoryId = suggestCats(F.merchant, F.type)[0]; renderForm(); } });
+  if (focus) setTimeout(() => a.focus(), 250);
+}
+function saveForm() {
+  readForm(); const e = $('#f-err');
+  if (!(F.amount > 0)) return e.textContent = 'Please enter an amount.';
+  if (!P.accounts.find(a => a.id === F.accountId)) return e.textContent = 'Please choose an account.';
+  if (F.type === 'transfer' && (!F.toId || F.toId === F.accountId)) return e.textContent = 'Please choose a different destination account.';
+  if (F.type !== 'transfer' && !F.categoryId) return e.textContent = 'Please choose a category.';
+  const t = { id: uid(), date: F.date, time: F.time, type: F.type, amount: F.amount, accountId: F.accountId, note: F.note || '', source: 'roundapp', created: Date.now() };
+  if (F.type === 'transfer') t.toId = F.toId; else { t.categoryId = F.categoryId; t.merchant = F.merchant || ''; }
+  // tulis: baca ulang data terbaru, tambah satu transaksi, simpan
+  let fresh; try { fresh = JSON.parse(localStorage.getItem(PENNY_KEY)); } catch (x) { fresh = null; }
+  if (!fresh || !fresh.transactions) return e.textContent = 'Could not read Penny data. Nothing was saved.';
+  fresh.transactions.push(t); fresh.lastAccount = t.accountId;
+  const mk = norm(t.merchant); if (mk && t.categoryId) { fresh.merchantMap = fresh.merchantMap || {}; fresh.merchantMap[mk] = t.categoryId; }
+  try { localStorage.setItem(PENNY_KEY, JSON.stringify(fresh)); } catch (x) { return e.textContent = 'Could not save. Is your phone storage full?'; }
+  if (F.food && t.type === 'expense') {
+    let sh; try { sh = JSON.parse(localStorage.getItem(SHELL_KEY)) || {}; } catch (x) { sh = {}; }
+    sh.v = 1; sh.pending = sh.pending || []; sh.pending.push({ id: uid(), txId: t.id, date: t.date, time: t.time, merchant: t.merchant, amount: t.amount, created: Date.now() });
+    try { localStorage.setItem(SHELL_KEY, JSON.stringify(sh)); } catch (x) { /* transaksi tetap tersimpan */ }
+  }
+  const what = t.type === 'transfer' ? 'Transfer' : (t.merchant || (catOf(t.categoryId) || {}).name || 'Transaction');
+  closeSheet(); render(); toast(`Saved to Penny: ${what} · ${rp(t.amount)}`);
+}
+function formClick(el) {
+  const act = el.dataset.act, v = el.dataset.v;
+  if (act === 'f-type') { readForm(); F.type = v; if (v === 'transfer') F.food = false; renderForm(); }
+  else if (act === 'f-acc') { readForm(); F.accountId = v; if (F.toId === v) F.toId = null; renderForm(); }
+  else if (act === 'f-to') { readForm(); F.toId = v; renderForm(); }
+  else if (act === 'f-cat') { readForm(); F.categoryId = v; renderForm(); }
+  else if (act === 'f-food') { F.food = !F.food; el.setAttribute('aria-checked', String(F.food)); }
+  else if (act === 'f-save') saveForm();
+}
+
 /* ---------- interaksi ---------- */
 let tt;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-soon]');
   if (s) { toast(`${s.dataset.soon} is coming soon.`); return; }
-  if (e.target.closest('#hide')) { own.hide = !hidden; saveOwn(own); render(); }
+  if (e.target.closest('#hide')) { own.hide = !hidden; saveOwn(own); render(); return; }
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act;
+  if (act === 'close') closeSheet();
+  else if (act === 'add') chooser();
+  else if (act === 'expense') expenseForm();
+  else if (act.startsWith('f-') && F) formClick(a);
 });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 window.addEventListener('pageshow', render);
 
