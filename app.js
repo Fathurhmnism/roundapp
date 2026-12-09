@@ -365,7 +365,7 @@ function skipInbox(id, pairId) {
 
 function mealForm(pre) {
   const n = new Date(), time = tstr(n);
-  M = Object.assign({ id: null, name: '', kcal: 0, portion: 1, date: dstr(n), time, slot: slotFor(time), txId: null, pendingId: null, note: '' }, pre || {});
+  M = Object.assign({ id: null, name: '', kcal: 0, portion: 1, date: dstr(n), time, slot: slotFor(time), txId: null, pendingId: null, place: '', price: 0, rating: '' }, pre || {});
   renderMeal(!pre);
 }
 function readMeal() {
@@ -404,12 +404,12 @@ function saveMeal(more) {
   readMeal(); const e = $('#m-err');
   if (!M.name) return e.textContent = 'What did you eat?';
   if (!(M.kcal > 0)) return e.textContent = 'Please enter the calories.';
-  const meal = { id: M.id || uid(), date: M.date, time: M.time, slot: M.slot, name: M.name, baseKcal: M.kcal, portion: M.portion, kcal: Math.round(M.kcal * M.portion), txId: M.txId || null, created: Date.now() };
+  const meal = { id: M.id || uid(), date: M.date, time: M.time, slot: M.slot, name: M.name, place: M.place || '', price: M.price || 0, rating: M.rating || '', baseKcal: M.kcal, portion: M.portion, kcal: Math.round(M.kcal * M.portion), txId: M.txId || null, created: Date.now() };
   const ok = writeShell(d => {
     const i = d.meals.findIndex(x => x.id === meal.id);
     if (i >= 0) { meal.created = d.meals[i].created; d.meals[i] = meal; } else d.meals.push(meal);
     const key = norm(meal.name), old = d.dishes[key];
-    d.dishes[key] = { name: meal.name, kcal: meal.baseKcal, count: (old ? old.count : 0) + (i >= 0 ? 0 : 1), last: meal.date };
+    d.dishes[key] = Object.assign({}, old, { name: meal.name, kcal: meal.baseKcal, place: meal.place || (old && old.place) || '', price: meal.price || (old && old.price) || 0, count: (old ? old.count : 0) + (i >= 0 ? 0 : 1), last: !old || meal.date > (old.last || '') ? meal.date : old.last });
     if (M.pendingId && !more) d.pending = d.pending.filter(x => x.id !== M.pendingId);
   });
   if (!ok) return;
@@ -418,7 +418,7 @@ function saveMeal(more) {
 }
 function mealClick(el) {
   const act = el.dataset.act;
-  if (act === 'm-dish') { readMeal(); M.name = el.dataset.name; M.kcal = +el.dataset.kcal; renderMeal(); }
+  if (act === 'm-dish') { readMeal(); M.name = el.dataset.name; M.kcal = +el.dataset.kcal; const dd = readShell().dishes[norm(M.name)]; if (dd && !M.place && dd.place) M.place = dd.place; renderMeal(); }
   else if (act === 'm-por') { readMeal(); M.portion = +el.dataset.v; renderMeal(); }
   else if (act === 'm-slot') { readMeal(); M.slot = el.dataset.v; renderMeal(); }
   else if (act === 'm-save') saveMeal(false);
@@ -497,13 +497,17 @@ $('#restoreFile').addEventListener('change', e => {
 /* ---------- modul di dalam roundapp (satu link) ----------
    Penny dimuat di iframe beralamat sama (../arus/), jadi datanya satu tempat dengan roundapp.
    Alamat roundapp mencatat modul yang terbuka (#penny/budget) supaya muat ulang tetap di tempat. */
-const MODS = { penny: { src: '../arus/', title: 'Penny' } };
+const MODS = {
+  penny: { src: '../arus/', title: 'Penny', home: 'beranda', color: '#E2C68E', sub: 'Money · in roundapp', bg: '#0C0D10' },
+  shell: { src: 'shell/', title: 'Shell', home: 'home', color: '#E9727C', sub: 'Meals · in roundapp', bg: '#0C0D10' }
+};
 const modEl = $('#mod'), frame = $('#modFrame');
 let curMod = null, closeT = null;
 function openMod(name, view, rawHash) {
   const m = MODS[name]; if (!m) return;
   clearTimeout(closeT); closeSheet();
-  const target = rawHash || view || 'beranda';
+  const target = rawHash || view || m.home;
+  modEl.setAttribute('aria-label', m.title); $('#modIntro .mod-name').textContent = m.title; $('#modIntro .mod-name').style.color = m.color; $('#modIntro .mod-sub').textContent = m.sub;
   if (frame.dataset.mod !== name || !frame.src) {
     modEl.classList.remove('ready');
     frame.dataset.mod = name; frame.title = m.title;
@@ -563,13 +567,13 @@ document.addEventListener('click', e => {
   else if (act === 'bell') openBell();
   else if (act === 'search') openSearch();
   else if (act === 'meal') mealForm();
-  else if (act === 'meal-edit') { const m = readShell().meals.find(x => x.id === id); if (m) mealForm({ id: m.id, name: m.name, kcal: m.baseKcal || m.kcal, portion: m.portion || 1, date: m.date, time: m.time, slot: m.slot, txId: m.txId }); }
+  else if (act === 'meal-edit') { const m = readShell().meals.find(x => x.id === id); if (m) mealForm({ id: m.id, name: m.name, kcal: m.baseKcal || m.kcal, portion: m.portion || 1, date: m.date, time: m.time, slot: m.slot, txId: m.txId, place: m.place || '', price: m.price || 0, rating: m.rating || '' }); }
   else if (act.startsWith('m-') && M) mealClick(a);
   else if (act === 'hfilter') { hFilter = a.dataset.v; render(); }
   else if (act === 'hmore') { hDays += 30; render(); }
   else if (act === 'ib-review') reviewInbox(id, a.dataset.pair);
   else if (act === 'ib-skip') skipInbox(id, a.dataset.pair);
-  else if (act === 'fp-fill') { const f = readShell().pending.find(x => x.id === id); if (f) mealForm({ pendingId: f.id, txId: f.txId, date: f.date, time: f.time, slot: slotFor(f.time) }); }
+  else if (act === 'fp-fill') { const f = readShell().pending.find(x => x.id === id); if (f) mealForm({ pendingId: f.id, txId: f.txId, date: f.date, time: f.time, slot: slotFor(f.time), place: f.merchant || '', price: f.amount || 0 }); }
   else if (act === 'fp-skip') { writeShell(d => { d.pending = d.pending.filter(x => x.id !== id); }); render(); toast('Removed from meals to fill in.'); }
   else if (act === 'p-hide') { own.hide = !hidden; saveOwn(own); render(); }
   else if (act === 'p-backup') backup();
@@ -586,7 +590,7 @@ window.addEventListener('pageshow', render);
 /* ---------- splash: sekali per sesi ---------- */
 const splash = $('#splash');
 let seen = false; try { seen = sessionStorage.getItem('roundapp.splash') === '1'; sessionStorage.setItem('roundapp.splash', '1'); } catch (e) { /* abaikan */ }
-if (seen || /^#(penny|inbox=|history|profile|inbox)/.test(location.hash)) splash.remove();
+if (seen || /^#(penny|shell|inbox=|history|profile|inbox)/.test(location.hash)) splash.remove();
 else setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 500); }, 1200);
 
 const startHash = location.hash;
