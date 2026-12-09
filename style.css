@@ -116,4 +116,23 @@ h2{font-size:18px;padding:6px 2px 0}
   background:rgba(20,28,56,.92);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:12px 16px;font-size:14px;max-width:calc(100% - 48px);transition:opacity .25s,transform .25s;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
-@media (prefers-reduced-motion:reduce){.splash,.toast,.bar i,.sheet,.backdrop,.sw,.sw::after{transition:none}}
+
+/* modul di dalam roundapp: geser masuk dari kanan seperti pindah halaman di iOS */
+button.tile,button.svc,button.qa-i{text-align:left}
+button.svc,button.qa-i{text-align:center}
+.app,.dock{transition:transform .38s cubic-bezier(.2,.8,.2,1),opacity .38s ease}
+body.in-mod .app,body.in-mod .dock{transform:translateX(-22%);opacity:.35}
+body.in-mod .dock{transform:translate(-72%,0)}
+body.mod-done .app,body.mod-done .dock{visibility:hidden}
+.mod{position:fixed;inset:0;z-index:40;background:#0C0D10;padding:env(safe-area-inset-top) 0 0;transform:translateX(100%);
+  transition:transform .38s cubic-bezier(.2,.8,.2,1);box-shadow:-18px 0 40px rgba(0,0,0,.45);visibility:hidden}
+.mod.on{transform:translateX(0);visibility:visible}
+.mod.closing{visibility:visible}
+.mod iframe{display:block;width:100%;height:100%;border:0;background:#0C0D10;opacity:0;transition:opacity .25s ease}
+.mod.ready iframe{opacity:1}
+.mod-intro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;pointer-events:none;transition:opacity .25s ease}
+.mod.ready .mod-intro{opacity:0}
+.mod-name{font:500 28px Geist,system-ui,sans-serif;letter-spacing:-.02em;color:#E2C68E}
+.mod-sub{font-size:13px;color:rgba(243,239,231,.55)}
+
+@media (prefers-reduced-motion:reduce){.splash,.toast,.bar i,.sheet,.backdrop,.sw,.sw::after,.app,.dock,.mod,.mod iframe,.mod-intro{transition:none}}

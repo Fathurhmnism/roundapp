@@ -70,9 +70,9 @@ function render() {
   const name = (S && S.name) || 'Fathur';
   $('#greet').textContent = `${greet()}, ${name}`;
   if (!S) {
-    $('#bal').textContent = 'Open Penny first';
+    $('#bal').textContent = 'Set up Penny';
     $('#spent').textContent = '—'; $('#spentsub').textContent = 'No Penny data on this device';
-    $('#foryou').innerHTML = `<section class="card glass fy"><span class="t">Penny data not found here</span><span class="sub">roundapp reads Penny's data from this browser. Open roundapp in the same Safari you use for Penny.</span><a class="btn" href="../arus/">Open Penny</a></section>`;
+    $('#foryou').innerHTML = `<section class="card glass fy"><span class="t">No Penny data here yet</span><span class="sub">Open Penny to set it up, or restore your Penny backup there.</span><button class="btn" type="button" data-mod="penny" data-view="beranda">Open Penny</button></section>`;
     return;
   }
   hidden = typeof own.hide === 'boolean' ? own.hide : !!S.hideWealth;
@@ -88,7 +88,7 @@ function render() {
     $('#spentsub').textContent = rest >= 0 ? `${rp(rest)} left today` : `${rp(-rest)} over today's allowance`;
   } else { bar.style.width = '0'; $('#spentsub').textContent = 'No budget set in Penny'; }
   $('#foryou').innerHTML = c.inbox > 0
-    ? `<section class="card glass fy"><div><span class="t">${c.inbox} transaction${c.inbox > 1 ? 's' : ''} waiting in Penny</span><span class="sub">From your bank and e-wallet notifications</span></div><a class="btn" href="../arus/#kotak">Review inbox</a></section>`
+    ? `<section class="card glass fy"><div><span class="t">${c.inbox} transaction${c.inbox > 1 ? 's' : ''} waiting in Penny</span><span class="sub">From your bank and e-wallet notifications</span></div><button class="btn" type="button" data-mod="penny" data-view="kotak">Review inbox</button></section>`
     : `<section class="card glass row"><div><span class="t">You're all caught up</span><span class="sub">Nothing waiting in Penny's inbox</span></div><span class="tag">Penny</span></section>`;
 }
 
@@ -190,12 +190,65 @@ function formClick(el) {
   else if (act === 'f-save') saveForm();
 }
 
+
+/* ---------- modul di dalam roundapp (satu link) ----------
+   Penny dimuat di iframe beralamat sama (../arus/), jadi datanya satu tempat dengan roundapp.
+   Alamat roundapp mencatat modul yang terbuka (#penny/budget) supaya muat ulang tetap di tempat. */
+const MODS = { penny: { src: '../arus/', title: 'Penny' } };
+const modEl = $('#mod'), frame = $('#modFrame');
+let curMod = null, closeT = null;
+function openMod(name, view, rawHash) {
+  const m = MODS[name]; if (!m) return;
+  clearTimeout(closeT); closeSheet();
+  const target = rawHash || view || 'beranda';
+  if (frame.dataset.mod !== name || !frame.src) {
+    modEl.classList.remove('ready');
+    frame.dataset.mod = name; frame.title = m.title;
+    const t0 = Date.now();
+    frame.onload = () => setTimeout(() => modEl.classList.add('ready'), Math.max(0, 450 - (Date.now() - t0)));
+    frame.src = m.src + '#' + target;
+  } else {
+    try { if (frame.contentWindow.location.hash !== '#' + target) frame.contentWindow.location.hash = target; } catch (e) { frame.src = m.src + '#' + target; }
+  }
+  curMod = name;
+  history.replaceState(null, '', location.pathname + location.search + '#' + name + (view ? '/' + view : ''));
+  lobbyY = window.scrollY;
+  modEl.classList.remove('closing'); modEl.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('in-mod');
+  requestAnimationFrame(() => modEl.classList.add('on'));
+  setTimeout(() => { if (curMod) document.body.classList.add('mod-done'); }, 400);
+}
+let lobbyY = 0;
+function closeMod() {
+  if (!curMod) return;
+  curMod = null;
+  history.replaceState(null, '', location.pathname + location.search);
+  document.body.classList.remove('mod-done');
+  window.scrollTo(0, lobbyY);
+  render();
+  modEl.classList.add('closing'); modEl.classList.remove('on'); modEl.setAttribute('aria-hidden', 'true');
+  requestAnimationFrame(() => document.body.classList.remove('in-mod'));
+  closeT = setTimeout(() => modEl.classList.remove('closing'), 420);
+}
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.type === 'roundapp:back') closeMod();
+});
+function routeFromHash() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (/^inbox=/.test(location.hash.slice(1))) { openMod('penny', 'kotak', location.hash.slice(1)); history.replaceState(null, '', location.pathname + '#penny/kotak'); return; }
+  const [name, view] = h.split('/');
+  if (MODS[name]) openMod(name, view);
+}
+
 /* ---------- interaksi ---------- */
 let tt;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-soon]');
   if (s) { toast(`${s.dataset.soon} is coming soon.`); return; }
+  const md = e.target.closest('[data-mod]');
+  if (md) { e.preventDefault(); openMod(md.dataset.mod, md.dataset.view); return; }
   if (e.target.closest('#hide')) { own.hide = !hidden; saveOwn(own); render(); return; }
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
@@ -204,15 +257,17 @@ document.addEventListener('click', e => {
   else if (act === 'expense') expenseForm();
   else if (act.startsWith('f-') && F) formClick(a);
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#sheet').classList.contains('on')) closeSheet(); else closeMod(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !curMod) render(); });
+window.addEventListener('storage', e => { if (!curMod && (e.key === PENNY_KEY || e.key === null)) render(); });
 window.addEventListener('pageshow', render);
 
 /* ---------- splash: sekali per sesi ---------- */
 const splash = $('#splash');
 let seen = false; try { seen = sessionStorage.getItem('roundapp.splash') === '1'; sessionStorage.setItem('roundapp.splash', '1'); } catch (e) { /* abaikan */ }
-if (seen) splash.remove();
+if (seen || /^#(penny|inbox=)/.test(location.hash)) splash.remove();
 else setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 500); }, 1200);
 
 render();
+routeFromHash();
 })();
