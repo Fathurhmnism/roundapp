@@ -297,10 +297,10 @@ function renderRep() {
 }
 
 /* ---------- halaman roundapp ---------- */
-const PAGES = ['home', 'history', 'inbox', 'profile'];
+const PAGES = ['home', 'history', 'inbox', 'profile', 'sync'];
 /* menu samping (layar lebar) */
 function markSide() {
-  document.querySelectorAll('.side a').forEach(x => (curMod ? x.dataset.mod === curMod : x.dataset.go === page) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+  document.querySelectorAll('.side a').forEach(x => (curMod ? x.dataset.mod === curMod : x.dataset.go === (page === 'sync' ? 'profile' : page)) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
 }
 let page = 'home';
 function go(name, keepScroll) {
@@ -309,9 +309,9 @@ function go(name, keepScroll) {
   page = name;
   markSide();
   document.querySelectorAll('.page').forEach(m => { m.hidden = m.id !== 'pg-' + name; });
-  document.querySelectorAll('.dock [data-go]').forEach(a => a.dataset.go === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('.dock [data-go]').forEach(a => a.dataset.go === (name === 'sync' ? 'profile' : name) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   history.replaceState(null, '', location.pathname + location.search + (name === 'home' ? '' : '#' + name));
-  render();
+  render(); if (name === 'sync') window.RoundSync.open();
   if (!keepScroll) window.scrollTo(0, 0);
 }
 function render() {
@@ -320,6 +320,7 @@ function render() {
   else if (page === 'history') renderHistory();
   else if (page === 'inbox') renderInbox();
   else if (page === 'profile') renderProfile();
+  else if (page === 'sync') window.RoundSync.paint();
   renderBadges();
 }
 const pageHead = (title, sub) => `<header class="ph"><span class="date">${esc(sub)}</span><h1>${esc(title)}</h1></header>`;
@@ -523,18 +524,19 @@ function openBell() {
 function renderProfile() {
   const S = readPenny(), sh = readShell(), name = (S && S.name) || '';
   let h = `<header class="prof"><span class="avatar av-lg">${esc((name || 'R').charAt(0).toUpperCase())}</span><div><h1>${esc(name || 'Profile')}</h1><span class="sub">roundapp · Penny · Shell · Tasks</span></div></header>`;
+  h += `<div class="day"><span>Sync</span></div><section class="card glass pf"><button type="button" class="pf-row" data-go="sync"><span><b>iPhone, Mac and iPad</b><small id="sy-sum">${esc(window.RoundSync.summary())}</small></span><span class="pill pri sy-go">${window.RoundSync.isOn() ? 'Open' : 'Turn on'}</span></button></section>`;
   h += `<div class="day"><span>Daily targets</span></div><section class="card glass pf">
     <label class="pf-row" for="p-kcal"><span><b>Calories</b><small>Your daily calorie target</small></span><span class="kin sm"><input id="p-kcal" inputmode="numeric" value="${sh.target ? nf.format(sh.target) : ''}" placeholder="0"><span>kcal</span></span></label>
     <button type="button" class="pf-row" data-mod="penny" data-view="budget"><span><b>Monthly budget</b><small>Set in Penny</small></span><span class="v num">${S && S.budget ? rp(S.budget) : 'Not set'}</span></button></section>`;
   h += `<div class="day"><span>Privacy</span></div><section class="card glass pf">
     <div class="pf-row"><span><b>Hide balances</b><small>Wallet balance shows as Rp •••</small></span><button type="button" class="sw" role="switch" aria-checked="${hidden}" aria-label="Hide balances" data-act="p-hide"></button></div></section>`;
   h += `<div class="day"><span>Backup</span></div><section class="card glass pf">
-    <p class="pf-note">Your data lives only on this phone. Save a backup now and then (Files → On My iPhone) so nothing is lost. Restore also imports your own Rep program file.</p>
+    <p class="pf-note">${window.RoundSync.isOn() ? 'Sync is not a backup: something deleted on one device is deleted on all of them. Save a backup now and then.' : 'Your data lives only on this device. Save a backup now and then so nothing is lost.'} Restore also imports your own Rep program file.</p>
     <div class="pf-btns"><button type="button" class="pill pri" data-act="p-backup">Save backup</button><button type="button" class="pill" data-act="p-restore">Restore</button></div></section>`;
   h += `<div class="day"><span>Modules</span></div><section class="card glass pf">
     <button type="button" class="pf-row" data-mod="penny" data-view="lainnya"><span><b>Penny settings</b><small>Accounts, categories, Shortcuts</small></span><span class="chev">›</span></button>
     <button type="button" class="pf-row" data-mod="tasks" data-view="setup"><span><b>iPhone reminders</b><small>Alerts for Tasks via a Shortcut</small></span><span class="chev">›</span></button></section>
-    <p class="ver">roundapp 0.6.0</p>`;
+    <p class="ver">roundapp 0.7.0</p>`;
   $('#pg-profile').innerHTML = h;
   const k = $('#p-kcal');
   k.addEventListener('input', () => { const v = parseAmt(k.value); k.value = v ? nf.format(v) : ''; });
@@ -577,7 +579,7 @@ $('#restoreFile').addEventListener('change', e => {
     if (d && d.app === 'roundapp-personal') {
       const prog = d.program && window.REP_PROGRAM.clean(d.program);
       if (!window.REP_PROGRAM.valid(prog)) { toast('This program file is not complete.'); return; }
-      confirmSheet('Import your own workout program? It stays on this device only. Your ticked sets, check-ins and other data are kept.', 'Import', () => {
+      confirmSheet('Import your own workout program? It is never added to the public app. Your ticked sets, check-ins and other data are kept.', 'Import', () => {
         try {
           let rp = {}; try { rp = JSON.parse(localStorage.getItem('rep.v1')) || {}; } catch (x) { rp = {}; }
           rp.program = prog; localStorage.setItem('rep.v1', JSON.stringify(rp));
@@ -590,6 +592,7 @@ $('#restoreFile').addEventListener('change', e => {
     }
     if (!writes) { toast('This file is not a roundapp or Penny backup.'); return; }
     confirmSheet(`Restore ${what}? What is on this phone now will be replaced.`, 'Restore', () => {
+      window.RoundSync.allowMass();
       try { for (const k in writes) if (BACKUP_KEYS.includes(k)) localStorage.setItem(k, JSON.stringify(writes[k])); } catch (x) { toast('Could not restore. Is your phone storage full?'); return; }
       frame.removeAttribute('src'); frame.dataset.mod = '';
       Object.assign(own, readOwn()); closeSheet(); render(); toast('Backup restored.');
@@ -685,6 +688,7 @@ document.addEventListener('click', e => {
   else if (act === 'fp-fill') { const f = readShell().pending.find(x => x.id === id); if (f) mealForm({ pendingId: f.id, txId: f.txId, date: f.date, time: f.time, slot: slotFor(f.time), place: f.merchant || '', price: f.amount || 0 }); }
   else if (act === 'fp-skip') { writeShell(d => { d.pending = d.pending.filter(x => x.id !== id); }); render(); toast('Removed from meals to fill in.'); }
   else if (act === 'p-hide') { own.hide = !hidden; saveOwn(own); render(); }
+  else if (act.startsWith('sy-')) window.RoundSync.act(act);
   else if (act === 'p-backup') backup();
   else if (act === 'tk-done') { a.setAttribute('aria-checked', 'true'); setTimeout(() => completeTask(id), 250); }
   else if (act === 'p-restore') $('#restoreFile').click();
@@ -698,10 +702,22 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !c
 window.addEventListener('storage', e => { if (!curMod) render(); });
 window.addEventListener('pageshow', render);
 
+/* ---------- sync (mati sampai dinyalakan di Profile) ---------- */
+const typing = d => { const a = d && d.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
+window.RoundSync.init({
+  toast, confirm: confirmSheet, close: closeSheet, page: () => curMod ? '' : page,
+  // formulir Penny memegang data di memori: tunggu sampai ditutup supaya tidak saling menimpa
+  busy: k => { if (k !== 'arus.v2' || frame.dataset.mod !== 'penny') return false; try { const d = frame.contentDocument, sh = d && d.querySelector('#sheet'); return !!(sh && sh.classList.contains('on')) || (curMod === 'penny' && typing(d)); } catch (e) { return false; } },
+  applied: (keys, program) => {
+    if (program && frame.dataset.mod === 'rep') { if (curMod === 'rep') frame.contentWindow.location.reload(); else { frame.removeAttribute('src'); frame.dataset.mod = ''; } }
+    if (!curMod && page !== 'sync' && !typing(document)) render();
+  }
+});
+
 /* ---------- splash: sekali per sesi ---------- */
 const splash = $('#splash');
 let seen = false; try { seen = sessionStorage.getItem('roundapp.splash') === '1'; sessionStorage.setItem('roundapp.splash', '1'); } catch (e) { /* abaikan */ }
-if (seen || /^#(penny|shell|tasks|rep|inbox=|history|profile|inbox)/.test(location.hash)) splash.remove();
+if (seen || /^#(penny|shell|tasks|rep|inbox=|history|profile|inbox|sync)/.test(location.hash)) splash.remove();
 else setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 500); }, 1200);
 
 const startHash = location.hash;

@@ -84,6 +84,7 @@
 <main class="app page" id="pg-history" hidden></main>
 <main class="app page" id="pg-inbox" hidden></main>
 <main class="app page" id="pg-profile" hidden></main>
+<main class="app page sy" id="pg-sync" hidden></main>
 <nav class="dock" aria-label="Main navigation">
   <a href="#" data-go="home" aria-label="Home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z"/></svg></a>
   <a href="#history" data-go="history" aria-label="History"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></a>
@@ -101,6 +102,8 @@
 <input type="file" id="syncFile" accept=".txt,text/plain" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="rep/program.js"></script>
+<script src="sync/core.js"></script>
+<script src="sync/sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
