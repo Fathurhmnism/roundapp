@@ -201,12 +201,8 @@ function paintTimer() {
     <p class="info">Work time is an estimate: tap <b>next</b> when you finish the set early, and it is ticked off in Today. Sound plays while the screen is on; the screen stays awake while the timer runs.</p>`;
 }
 
-function vPlan(r) {
-  const wk = +(r.p.w || weekOf(today())), t = today(), mon = addDays(START, (wk - 1) * 7), d = load();
-  let o = head(`4-week ${P.sample ? 'sample ' : ''}program · ${short(START)} – ${short(END)}`, 'This <i>week</i>');
-  o += `<div class="wkchips" role="group" aria-label="Choose week">${[1, 2, 3, 4].map(n => `<a href="#plan?w=${n}" aria-pressed="${n === wk}">Week ${n}</a>`).join('')}</div>`;
-  o += `<section class="card focus"><span class="lbl" style="color:var(--rose)">${esc(FOCUS[wk][0])}</span><span>${esc(FOCUS[wk][1])}</span></section>`;
-  o += `<section class="card tl">`;
+function weekRows(wk) {
+  const t = today(), mon = addDays(START, (wk - 1) * 7), d = load(); let o = '';
   for (let i = 0; i < 7; i++) {
     const ds = addDays(mon, i), k = sessionOn(d, ds), isT = ds === t, tt = totals(d, ds);
     const title = isSession(k) ? SESSIONS[k].name + (SESSIONS[k].jog ? ' + jog' : '') : RESTDAY[k].name;
@@ -214,6 +210,15 @@ function vPlan(r) {
     const dot = isSession(k) ? (tt.total && tt.done >= tt.total ? '#3DDC97' : 'rgba(61,220,151,.55)') : k === 'active' ? '#F2B35E' : 'rgba(243,239,231,.22)';
     o += `<button type="button" class="dayrow" data-act="day" data-v="${ds}"><span class="dn${isT ? ' t' : ''}">${DAYS[pdate(ds).getDay()].slice(0, 3).toUpperCase()}<small>${pdate(ds).getDate()}</small></span><i style="background:${dot}"></i><span class="tt"><b>${esc(title)}</b><small>${esc(det)}</small></span>${isT ? '<span class="today">Today</span>' : ''}</button>`;
   }
+  return o;
+}
+function vPlan(r) {
+  const wk = +(r.p.w || weekOf(today()));
+  let o = head(`4-week ${P.sample ? 'sample ' : ''}program · ${short(START)} – ${short(END)}`, 'This <i>week</i>');
+  o += `<div class="wkchips" role="group" aria-label="Choose week">${[1, 2, 3, 4].map(n => `<a href="#plan?w=${n}" aria-pressed="${n === wk}">Week ${n}</a>`).join('')}</div>`;
+  o += `<section class="card focus"><span class="lbl" style="color:var(--rose)">${esc(FOCUS[wk][0])}</span><span>${esc(FOCUS[wk][1])}</span></section>`;
+  o += `<section class="card tl">`;
+  o += weekRows(wk);
   o += `</section>`;
   const tk = scheduleTasks().length;
   o += `<section class="card sched"><div><b>Daily schedule in Tasks</b><small>${tk ? `${tk} repeating tasks in the <b>Routine</b> list · workouts open Rep` : esc(P.schedText || 'Your program as repeating tasks')}</small></div>
@@ -274,11 +279,25 @@ function removeSchedule() {
 }
 
 /* ---------- render ---------- */
+/* layar lebar (Mac/iPad): isi dibagi dua kolom; HP tidak berubah */
+const WIDE = window.matchMedia('(min-width:760px)');
+function wide(right) {
+  const m = $('#main'); m.classList.toggle('one', !right);
+  if (!WIDE.matches || !right) return;
+  const l = document.createElement('div'), r = document.createElement('div'); l.className = 'dc dl'; r.className = 'dc dr';
+  [...m.children].forEach(e => { if (e.matches('svg,header,.hd,.title,.rapill,.back,.top')) return; (e.matches(right) ? r : l).append(e); });
+  m.append(l, r);
+}
+WIDE.addEventListener('change', () => render());
+
 function render() {
   const r = route();
   if (r.v !== 'timer') { if (T && T.running) { T.running = false; T.left = Math.max(1, Math.ceil((T.endAt - Date.now()) / 1000)); wake(false); } }
   if (r.v === 'today' && !r.p.d) viewDay = today();
   $('#main').innerHTML = ({ plan: ART.upcoming, timer: ART.done, progress: ART.done }[r.v] || '') + { today: vToday, timer: vTimer, plan: vPlan, progress: vProgress }[r.v](r);
+  document.body.dataset.v = r.v;
+  if (r.v === 'today' && WIDE.matches) $('#main').insertAdjacentHTML('beforeend', `<section class="card wrkday"><div class="secth">This week<small>Week ${weekOf(viewDay)} of 4</small></div>${weekRows(weekOf(viewDay))}</section>`);
+  wide({ today: '.wrkday', plan: '.sched,.focus', progress: '.secth,.tl,.ready,.info' }[r.v]);
   if (r.v === 'timer') paintTimer();
   document.querySelectorAll('#nav a').forEach(a => a.dataset.v === r.v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
 }

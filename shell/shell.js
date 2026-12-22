@@ -274,11 +274,25 @@ function vCalories() {
   return o;
 }
 
+/* layar lebar (Mac/iPad): isi dibagi dua kolom; HP tidak berubah */
+const WIDE = window.matchMedia('(min-width:760px)');
+function wide(right) {
+  const m = $('#main'); m.classList.toggle('one', !right);
+  if (!WIDE.matches || !right) return;
+  const l = document.createElement('div'), r = document.createElement('div'); l.className = 'dc dl'; r.className = 'dc dr';
+  [...m.children].forEach(e => { if (e.matches('svg,header,.hd,.title,.rapill,.back,.top')) return; (e.matches(right) ? r : l).append(e); });
+  m.append(l, r);
+}
+WIDE.addEventListener('change', () => render());
+
 function render() {
   const v = view();
   if (v !== 'log') L = null;
   const pill = ['places', 'dishes', 'calories'].includes(v) ? `<button type="button" class="rapill" data-act="roundapp" aria-label="Back to roundapp">${ico('back', 16, 2)}<span>roundapp</span></button>` : '';
   $('#main').innerHTML = pill + { home: vHome, places: vPlaces, log: vLog, dishes: vDishes, calories: vCalories, pick: vPick }[v]();
+  document.body.dataset.v = v;
+  document.body.classList.toggle('plgrid', v === 'places');
+  wide({ home: '.week,.meal', calories: '.chart,.row-link', log: '.fl,.err,.btn' }[v]);
   document.body.classList.toggle('nonav', v === 'pick' || v === 'log');
   document.querySelectorAll('#nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (v === 'log') bindLog();

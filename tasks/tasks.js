@@ -235,12 +235,26 @@ function vSetup() {
   return o;
 }
 
+/* layar lebar (Mac/iPad): isi dibagi dua kolom; HP tidak berubah */
+const WIDE = window.matchMedia('(min-width:760px)');
+function wide(right) {
+  const m = $('#main'); m.classList.toggle('one', !right);
+  if (!WIDE.matches || !right) return;
+  const l = document.createElement('div'), r = document.createElement('div'); l.className = 'dc dl'; r.className = 'dc dr';
+  [...m.children].forEach(e => { if (e.matches('svg,header,.hd,.title,.rapill,.back,.top')) return; (e.matches(right) ? r : l).append(e); });
+  m.append(l, r);
+}
+WIDE.addEventListener('change', () => render());
+
 function render() {
   const r = route();
   if (r.v !== 'new' && r.v !== 'edit') E = null;
   else if (!E && !startForm(r)) return;
   const html = { today: vToday, upcoming: vUpcoming, lists: vLists, list: () => vList(r.id), done: vDone, new: vForm, edit: vForm, setup: vSetup }[r.v]();
   $('#main').innerHTML = html;
+  document.body.dataset.v = r.v;
+  const fls = document.querySelectorAll('#main>.fl'); if (fls.length > 3) [...fls].slice(0, 3).forEach(e => e.classList.add('rt'));
+  wide({ today: '.hero', new: '.rt,.err,.btn', edit: '.rt,.err,.btn' }[r.v]);
   document.body.classList.toggle('nonav', ['new', 'edit', 'setup'].includes(r.v));
   const navV = r.v === 'list' ? 'lists' : r.v;
   document.querySelectorAll('#nav a').forEach(a => a.dataset.v === navV ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));

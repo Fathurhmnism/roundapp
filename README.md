@@ -7,6 +7,9 @@ Personal super app: one lobby for **Penny** (money), **Shell** (meals, calories 
 - Open roundapp in the same Safari you use for Penny so both see the same data.
 
 
+## 0.6.0 (22 Dec 2026)
+- Wide-screen layout (Mac, iPad): sidebar for pages and modules, two-column lobby, tabs at the top of each module, centred dialogs. The phone layout is unchanged.
+
 ## 0.5.1 (22 Dec 2026)
 - No personal data in the code. Rep ships with a **sample program** (`rep/program.js`); your own program is imported from a file (Profile → Restore) and stays in this device's storage.
 

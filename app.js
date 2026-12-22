@@ -239,7 +239,7 @@ function renderForYou() {
 }
 function renderBadges() {
   const n = counts(), tot = n.money + n.food;
-  const dk = $('.dk-inbox'); dk.dataset.n = tot > 99 ? '99+' : tot || ''; dk.setAttribute('aria-label', tot ? `Inbox, ${tot} waiting` : 'Inbox');
+  const dk = $('.dk-inbox'); dk.dataset.n = tot > 99 ? '99+' : tot || ''; const sn = $('.s-inbox'); if (sn) sn.dataset.n = dk.dataset.n; dk.setAttribute('aria-label', tot ? `Inbox, ${tot} waiting` : 'Inbox');
   const b = $('#bell'); b.classList.toggle('dot', n.food > 0 || dueTasks().length > 0);
   const S = readPenny(); $('#avatar').textContent = ((S && S.name) || 'R').trim().charAt(0).toUpperCase();
 }
@@ -298,11 +298,16 @@ function renderRep() {
 
 /* ---------- halaman roundapp ---------- */
 const PAGES = ['home', 'history', 'inbox', 'profile'];
+/* menu samping (layar lebar) */
+function markSide() {
+  document.querySelectorAll('.side a').forEach(x => (curMod ? x.dataset.mod === curMod : x.dataset.go === page) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+}
 let page = 'home';
 function go(name, keepScroll) {
   if (!PAGES.includes(name)) name = 'home';
   if (curMod) closeMod(true);
   page = name;
+  markSide();
   document.querySelectorAll('.page').forEach(m => { m.hidden = m.id !== 'pg-' + name; });
   document.querySelectorAll('.dock [data-go]').forEach(a => a.dataset.go === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   history.replaceState(null, '', location.pathname + location.search + (name === 'home' ? '' : '#' + name));
@@ -529,7 +534,7 @@ function renderProfile() {
   h += `<div class="day"><span>Modules</span></div><section class="card glass pf">
     <button type="button" class="pf-row" data-mod="penny" data-view="lainnya"><span><b>Penny settings</b><small>Accounts, categories, Shortcuts</small></span><span class="chev">›</span></button>
     <button type="button" class="pf-row" data-mod="tasks" data-view="setup"><span><b>iPhone reminders</b><small>Alerts for Tasks via a Shortcut</small></span><span class="chev">›</span></button></section>
-    <p class="ver">roundapp 0.5.1</p>`;
+    <p class="ver">roundapp 0.6.0</p>`;
   $('#pg-profile').innerHTML = h;
   const k = $('#p-kcal');
   k.addEventListener('input', () => { const v = parseAmt(k.value); k.value = v ? nf.format(v) : ''; });
@@ -619,6 +624,7 @@ function openMod(name, view, rawHash) {
     try { const w = frame.contentWindow; if (w.location.hash !== '#' + target) w.location.hash = target; else w.dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { frame.src = m.src + '#' + target; }
   }
   curMod = name;
+  markSide();
   history.replaceState(null, '', location.pathname + location.search + '#' + name + (view ? '/' + view : ''));
   lobbyY = window.scrollY;
   modEl.classList.remove('closing'); modEl.setAttribute('aria-hidden', 'false');
@@ -630,6 +636,7 @@ let lobbyY = 0;
 function closeMod() {
   if (!curMod) return;
   curMod = null;
+  markSide();
   history.replaceState(null, '', location.pathname + location.search + (page === 'home' ? '' : '#' + page));
   document.body.classList.remove('mod-done');
   window.scrollTo(0, lobbyY);
