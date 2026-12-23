@@ -392,12 +392,13 @@ function renderInbox() {
     for (const it of pend) {
       if (done.has(it.id)) continue; done.add(it.id);
       const mate = it.pairId && S.inbox.find(x => x.id === it.pairId && x.status === 'pending');
-      const at = new Date(it.at), when = `${dayLabel(dstr(at))} · ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+      const at = new Date(it.at), when = dayLabel(dstr(at)) + (it.noTime ? '' : ` · ${pad(at.getHours())}:${pad(at.getMinutes())}`);
       if (mate) { done.add(mate.id); const out = it.p.direction === 'out' ? it : mate, inn = out === it ? mate : it, A = id => (S.accounts.find(x => x.id === id) || {}).name;
         h += `<div class="ib"><span class="av money">⇄</span><span class="m"><b>Transfer between accounts</b><small>${esc((A(out.accountId) || out.app) + ' → ' + (A(inn.accountId) || inn.app))} · ${when}</small></span><span class="v num">${rp(out.p.amount || 0)}</span>
           <div class="ib-act"><button type="button" class="pill" data-act="ib-skip" data-id="${out.id}" data-pair="${inn.id}">Dismiss</button><button type="button" class="pill pri" data-act="ib-review" data-id="${out.id}" data-pair="${inn.id}">Review</button></div></div>`;
         continue; }
-      const ty = it.ui && it.ui.type, title = it.p.merchant || it.app || 'Transaction';
+      const ty = it.ui && it.ui.type, A2 = id => (S.accounts.find(x => x.id === id) || {}).name, inn = it.p.direction === 'in',
+        title = ty === 'transfer' && A2(it.ui.toId) ? (inn ? `${A2(it.ui.toId)} → ${A2(it.accountId) || it.app}` : `${A2(it.accountId) || it.app} → ${A2(it.ui.toId)}`) : it.p.merchant || it.app || 'Transaction';
       h += `<div class="ib"><span class="av money">${esc(title.charAt(0).toUpperCase())}</span><span class="m"><b>${esc(title)}</b><small>${esc(it.app || '')} · ${when}${it._dupOf ? ' · <span style="color:#E2C68E">looks already recorded</span>' : ''}</small></span><span class="v num">${it.p.amount ? rp(it.p.amount) : '—'}</span>
         <div class="ib-act"><button type="button" class="pill" data-act="ib-skip" data-id="${it.id}">Dismiss</button><button type="button" class="pill pri" data-act="ib-review" data-id="${it.id}">Review</button></div></div>`;
     }
@@ -422,6 +423,7 @@ function reviewInbox(id, pairId) {
   if (it.accountId) pre.accountId = it.accountId;
   if (it.ui && it.ui.catId) pre.categoryId = it.ui.catId;
   if (it.ui && it.ui.toId) pre.toId = it.ui.toId;
+  if (pre.type === 'transfer' && !mate && it.p.direction === 'in') { pre.accountId = it.ui.toId; pre.toId = it.accountId; } // uang masuk: akun pilihan = asalnya
   if (mate) { pre.type = 'transfer'; pre.pairId = mate.id; pre.toId = mate.accountId; }
   expenseForm(pre);
   if (F) { const h = $('#sheetTitle'); if (h) h.textContent = 'Review transaction'; }
@@ -536,7 +538,7 @@ function renderProfile() {
   h += `<div class="day"><span>Modules</span></div><section class="card glass pf">
     <button type="button" class="pf-row" data-mod="penny" data-view="lainnya"><span><b>Penny settings</b><small>Accounts, categories, Shortcuts</small></span><span class="chev">›</span></button>
     <button type="button" class="pf-row" data-mod="tasks" data-view="setup"><span><b>iPhone reminders</b><small>Alerts for Tasks via a Shortcut</small></span><span class="chev">›</span></button></section>
-    <p class="ver">roundapp 0.7.0</p>`;
+    <p class="ver">roundapp 0.7.1</p>`;
   $('#pg-profile').innerHTML = h;
   const k = $('#p-kcal');
   k.addEventListener('input', () => { const v = parseAmt(k.value); k.value = v ? nf.format(v) : ''; });

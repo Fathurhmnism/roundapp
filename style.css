@@ -63,6 +63,7 @@ h2{font-size:18px;padding:6px 2px 0}
 .bar i.over{background:var(--gold)}
 
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 20px}
+.row>.btn{flex:none;min-width:76px;padding:0 20px}
 .row .t{display:block;font-size:15px;font-weight:600}
 .tag{font-size:11px;font-weight:600;padding:5px 10px;border-radius:12px;background:rgba(255,255,255,.14);white-space:nowrap}
 .fy{display:flex;flex-direction:column;gap:14px}

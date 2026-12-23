@@ -7,6 +7,9 @@ Personal super app: one lobby for **Penny** (money), **Shell** (meals, calories 
 - Open roundapp in the same Safari you use for Penny so both see the same data.
 
 
+## 0.7.1 (23 Dec 2026)
+- Inbox: transfers show both accounts in the right direction, no made-up time, Sync button no longer squashed.
+
 ## 0.7.0 (22 Dec 2026)
 - **Sync** (Profile → Sync, off by default): keeps Penny, Shell, Tasks and Rep the same across the owner's devices through Firebase. Every entry is encrypted on the device (AES-GCM, key from a 12-word phrase) before upload; entries are merged one by one, newest change wins. `sync/core.js` = encryption and merge, `sync/sync.js` = flow and screens, `sync/firebase.js` = bundled Firebase SDK, loaded only when sync is used. The Firebase web config in it is public by design; access is limited by security rules.
 
